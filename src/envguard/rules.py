@@ -17,6 +17,17 @@ _SECRET_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("GOOGLE_API_KEY", "Google API key", re.compile(r"^AIza[0-9A-Za-z_-]{30,}$")),
     ("STRIPE_SECRET_KEY", "Stripe secret key", re.compile(r"^(?:sk|rk)_live_[0-9A-Za-z]{16,}$")),
     ("SLACK_TOKEN", "Slack token", re.compile(r"^xox[baprs]-[0-9A-Za-z-]{16,}$")),
+    ("HUGGINGFACE_TOKEN", "Hugging Face token", re.compile(r"^hf_[A-Za-z0-9]{20,}$")),
+    ("NPM_TOKEN", "npm access token", re.compile(r"^npm_[A-Za-z0-9]{20,}$")),
+    ("AZURE_STORAGE_KEY", "Azure Storage account key", re.compile(r"^(?:AccountKey=)?[A-Za-z0-9+/]{86}==$")),
+    (
+        "AZURE_SAS_TOKEN",
+        "Azure Storage SAS token",
+        re.compile(
+            r"^(?=.*(?:^|[?&])sv=\d{4}-\d{2}-\d{2})"
+            r"(?=.*(?:^|[?&])sig=[A-Za-z0-9%+/=]{20,})[^\s]+$"
+        ),
+    ),
 )
 
 _PLACEHOLDER_MARKERS = (

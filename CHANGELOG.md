@@ -4,6 +4,9 @@ All notable changes to `envguard` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Secret detection rules for Hugging Face, npm, and Azure Storage account keys/SAS tokens, with placeholder exemptions and redacted output.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

@@ -156,6 +156,54 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(rc3, 0)
             self.assertIn("PORT=your_port_here", out_file.read_text(encoding="utf-8"))
 
+    def test_new_secret_patterns_are_redacted_in_json_and_github_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            tokens = {
+                "HUGGINGFACE_TOKEN": "".join(["hf_", "AbCdEfGhIjKlMnOpQrStUvWxYz12345678"]),
+                "NPM_TOKEN": "".join(["npm_", "AbCdEfGhIjKlMnOpQrStUvWxYz12345678"]),
+                "AZURE_STORAGE_KEY": "".join(
+                    [("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/" * 3)[:86], "=="]
+                ),
+                "AZURE_SAS_TOKEN": "".join(
+                    [
+                        "?sv=",
+                        "2026-12-30",
+                        "&ss=b&sp=r&sig=",
+                        "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789%2B",
+                    ]
+                ),
+            }
+            env_file.write_text(
+                "".join(f"{key}={value}\n" for key, value in tokens.items()), encoding="utf-8"
+            )
+
+            out_json = io.StringIO()
+            with contextlib.redirect_stdout(out_json):
+                rc_json = main(["scan-secrets", str(env_file), "--json"])
+            self.assertEqual(rc_json, 1)
+            payload = json.loads(out_json.getvalue())
+            codes = {item["code"] for item in payload["findings"]}
+            self.assertTrue(
+                {
+                    "SECRET_HUGGINGFACE_TOKEN",
+                    "SECRET_NPM_TOKEN",
+                    "SECRET_AZURE_STORAGE_KEY",
+                    "SECRET_AZURE_SAS_TOKEN",
+                }.issubset(codes)
+            )
+            for token in tokens.values():
+                self.assertNotIn(token, out_json.getvalue())
+
+            out_github, err_github = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_github), contextlib.redirect_stderr(err_github):
+                rc_github = main(["check", "--env", str(env_file), "--format", "github"])
+            self.assertEqual(rc_github, 1)
+            self.assertIn("::error file=", out_github.getvalue())
+            for token in tokens.values():
+                self.assertNotIn(token, out_github.getvalue())
+                self.assertNotIn(token, err_github.getvalue())
+
     def test_repo_hooks_and_action_manifests_exist(self) -> None:
         root = Path(__file__).resolve().parents[1]
         hooks = (root / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")

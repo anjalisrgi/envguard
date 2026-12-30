@@ -65,6 +65,27 @@ class TestRules(unittest.TestCase):
         self.assertIsNotNone(f3)
         self.assertEqual(f3.code, "SECRET_AWS_ACCESS_KEY")
 
+    def test_detects_huggingface_npm_and_azure_tokens(self) -> None:
+        hf_token = _synth("hf_", "AbCdEfGhIjKlMnOpQrStUvWxYz12345678")
+        npm_token = _synth("npm_", "AbCdEfGhIjKlMnOpQrStUvWxYz12345678")
+        azure_key = _synth(("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/" * 3)[:86], "==")
+        azure_sas = _synth(
+            "?sv=", "2026-12-30", "&ss=b&sp=r&sig=", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789%2B"
+        )
+
+        cases = [
+            ("HUGGINGFACE_TOKEN", hf_token, "SECRET_HUGGINGFACE_TOKEN"),
+            ("NPM_TOKEN", npm_token, "SECRET_NPM_TOKEN"),
+            ("AZURE_STORAGE_KEY", azure_key, "SECRET_AZURE_STORAGE_KEY"),
+            ("AZURE_SAS_TOKEN", azure_sas, "SECRET_AZURE_SAS_TOKEN"),
+        ]
+        for key, token, code in cases:
+            with self.subTest(key=key):
+                finding = scan_entry_for_secret(EnvEntry(key, token, 1))
+                self.assertIsNotNone(finding)
+                self.assertEqual(finding.code, code)
+                self.assertNotIn(token, finding.message)
+
     def test_false_positive_safe_defaults_are_not_flagged(self) -> None:
         safe_entries = [
             EnvEntry("DATABASE_HOST", "postgres.internal.example", 1),
@@ -72,6 +93,10 @@ class TestRules(unittest.TestCase):
             EnvEntry("ANTHROPIC_API_KEY", "<YOUR_ANTHROPIC_KEY>", 3),
             EnvEntry("GITHUB_TOKEN", "changeme", 4),
             EnvEntry("PORT", "8080", 5),
+            EnvEntry("HUGGINGFACE_TOKEN", "hf_your_token_here", 6),
+            EnvEntry("NPM_TOKEN", "npm_your_token_here", 7),
+            EnvEntry("AZURE_STORAGE_KEY", "your_azure_storage_key", 8),
+            EnvEntry("AZURE_SAS_TOKEN", "?sv=2026-12-30&sig=your_signature", 9),
         ]
         for entry in safe_entries:
             self.assertIsNone(scan_entry_for_secret(entry), msg=entry.key)

@@ -12,7 +12,7 @@ Validate `.env` files, detect configuration drift, and generate masked environme
 
 ## Features
 
-- **Secret detection (full redaction by default):** Flags real-looking credentials for Anthropic, OpenAI, GitHub, AWS, Google Cloud, Stripe, Slack, and generic high-risk token prefixes while ignoring common placeholders (`changeme`, `your_api_key_here`, `<YOUR_KEY>`, etc.). Detected credentials default to `[REDACTED]` (with optional opt-in `--mask-mode partial`).
+- **Secret detection (full redaction by default):** Flags real-looking credentials for Anthropic, OpenAI, Hugging Face, npm, Azure Storage, GitHub, AWS, Google Cloud, Stripe, Slack, and generic high-risk token prefixes while ignoring common placeholders (`changeme`, `your_api_key_here`, `<YOUR_KEY>`, etc.). Detected credentials default to `[REDACTED]` (with optional opt-in `--mask-mode partial`).
 - **Typed configuration validation (`--schema`):** Validates `.env` entries against strict YAML or JSON environment schemas (`required`, `requires`/`depends_on` cross-variable dependencies, `schema_version`, exact `Decimal`/`int` precision for `integer`/`number`/`port` bounds and `allowed` lists beyond float53, `min_length`/`max_length`, `pattern`, `allow_extra: false`, duplicate-key rejection, unsupported-YAML rejection) without leaking raw values in error messages.
 - **Environment drift & schema evolution (`drift`, `schema-diff`, `diff`):** Detects missing/extra/empty keys between staging and production `.env` files (`drift`), compares `.env` against `.env.example` (`diff`), and classifies breaking vs compatible schema transitions across versions (`schema-diff`).
 - **Safe template generation (`generate-example`):** Turns an existing `.env` file into a clean `.env.example`, redacting secrets and sensitive keys (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*PASSWORD*`, credentials-in-URLs) into placeholders while preserving safe defaults.
@@ -163,7 +163,7 @@ Measured locally on Python 3.12.10 (Windows 11, 3 warmup + 20 timed trials):
 
 | Metric | Measured Result |
 |---|---|
-| Unit test suite (`python -X warn_default_encoding -W error::EncodingWarning -W error::ResourceWarning -m unittest discover -s tests -v`) | **51 passed in 1.33s** |
+| Unit test suite (`python -X warn_default_encoding -W error::EncodingWarning -W error::ResourceWarning -m unittest discover -s tests -v`) | **53 passed in 1.33s** |
 | 500-key `.env` full audit | **median 8.77 ms** (`p95 9.07 ms`) |
 
 ## Pre-commit Hook
