@@ -74,9 +74,13 @@ variables:
 ### Compare `.env` against `.env.example` or detect environment drift
 ```bash
 envguard diff --env .env --example .env.example
+envguard diff --env .env --example .env.example --format github
+envguard diff --env .env --example .env.example --format sarif > diff.sarif
 envguard drift --source .env.staging --target .env.production --schema env.schema.yaml
 envguard schema-diff --old schema.v1.yaml --new schema.v2.yaml --json
 ```
+
+The `diff` formats report key names only, never values. Missing keys are errors; extra and empty keys are warnings. Use `--strict` to fail on warnings too. `--json` remains an alias for `--format json`.
 
 ### Scan one or more dotenv/example files for real-looking secrets
 ```bash
