@@ -3,11 +3,13 @@
 import contextlib
 import io
 import json
+import ntpath
 import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -298,6 +300,60 @@ class TestCLI(unittest.TestCase):
                 os.path.relpath(dirty, Path.cwd()).replace(os.sep, "/"),
             )
             self.assertNotIn(secret, out.getvalue())
+
+    def test_sarif_cross_drive_keeps_findings_and_redaction(self) -> None:
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+            cross_drive = Path(tmp) / ".env #备用"
+            same_drive = Path(tmp) / ".env.other"
+            secret = "".join(["gh", "p_", "SarifCrossDriveSecret1234567890"])
+            for path in (cross_drive, same_drive):
+                path.write_text(f"GH_TOKEN={secret}\n", encoding="utf-8")
+            relpath = os.path.relpath
+            expected_relative = Path(relpath(same_drive, Path.cwd())).as_posix()
+
+            def relative_or_cross_drive(path, start):
+                # Exercise Windows' real cross-drive failure on any test host.
+                if path == str(cross_drive):
+                    return ntpath.relpath(r"D:\data\.env", r"C:\repo")
+                return relpath(path, start)
+
+            out, err = io.StringIO(), io.StringIO()
+            with patch("envguard.cli.os.path.relpath", side_effect=relative_or_cross_drive):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = main([
+                        "scan-secrets", str(cross_drive), str(same_drive),
+                        "--format", "sarif", "--mask-mode", "partial",
+                    ])
+
+            self.assertEqual(rc, 1)
+            results = json.loads(out.getvalue())["runs"][0]["results"]
+            self.assertEqual(len(results), 2)
+            uris = []
+            for result in results:
+                self.assertEqual(result["ruleId"], "SECRET_GITHUB_TOKEN")
+                self.assertEqual(result["level"], "error")
+                self.assertIn("[REDACTED]", result["message"]["text"])
+                physical = result["locations"][0]["physicalLocation"]
+                self.assertEqual(physical["region"]["startLine"], 1)
+                uris.append(physical["artifactLocation"]["uri"])
+            self.assertEqual(uris, [cross_drive.as_uri(), expected_relative])
+            self.assertIn("%20%23", uris[0])
+            self.assertIn("%E5%A4%87%E7%94%A8", uris[0])
+            for fragment in (secret, secret[:8], secret[-8:]):
+                self.assertNotIn(fragment, out.getvalue())
+                self.assertNotIn(fragment, err.getvalue())
+
+    def test_sarif_cross_drive_clean_file_still_returns_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = Path(tmp) / ".env.example"
+            clean.write_text("PORT=8000\n", encoding="utf-8")
+            out = io.StringIO()
+            # No findings must not turn a path-conversion failure into a crash.
+            with patch("envguard.cli.os.path.relpath", side_effect=ValueError("different drives")):
+                with contextlib.redirect_stdout(out):
+                    rc = main(["scan-secrets", str(clean), "--format", "sarif"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out.getvalue())["runs"][0]["results"], [])
 
     def test_secret_never_appears_in_github_annotations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
