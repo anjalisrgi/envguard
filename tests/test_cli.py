@@ -305,7 +305,7 @@ class TestCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
             cross_drive = Path(tmp) / ".env #备用"
             same_drive = Path(tmp) / ".env.other"
-            secret = "".join(["gh", "p_", "SarifCrossDriveSecret1234567890"])
+            secret = "ghp_" + "CrossDriveSecret" * 2
             for path in (cross_drive, same_drive):
                 path.write_text(f"GH_TOKEN={secret}\n", encoding="utf-8")
             relpath = os.path.relpath
@@ -318,12 +318,15 @@ class TestCLI(unittest.TestCase):
                 return relpath(path, start)
 
             out, err = io.StringIO(), io.StringIO()
-            with patch("envguard.cli.os.path.relpath", side_effect=relative_or_cross_drive):
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    rc = main([
-                        "scan-secrets", str(cross_drive), str(same_drive),
-                        "--format", "sarif", "--mask-mode", "partial",
-                    ])
+            with (
+                patch("envguard.cli.os.path.relpath", side_effect=relative_or_cross_drive),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
+                rc = main([
+                    "scan-secrets", str(cross_drive), str(same_drive),
+                    "--format", "sarif", "--mask-mode", "partial",
+                ])
 
             self.assertEqual(rc, 1)
             results = json.loads(out.getvalue())["runs"][0]["results"]
@@ -349,9 +352,11 @@ class TestCLI(unittest.TestCase):
             clean.write_text("PORT=8000\n", encoding="utf-8")
             out = io.StringIO()
             # No findings must not turn a path-conversion failure into a crash.
-            with patch("envguard.cli.os.path.relpath", side_effect=ValueError("different drives")):
-                with contextlib.redirect_stdout(out):
-                    rc = main(["scan-secrets", str(clean), "--format", "sarif"])
+            with (
+                patch("envguard.cli.os.path.relpath", side_effect=ValueError("different drives")),
+                contextlib.redirect_stdout(out),
+            ):
+                rc = main(["scan-secrets", str(clean), "--format", "sarif"])
             self.assertEqual(rc, 0)
             self.assertEqual(json.loads(out.getvalue())["runs"][0]["results"], [])
 
