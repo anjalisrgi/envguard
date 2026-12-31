@@ -163,8 +163,49 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         return 2
 
     diff = diff_env_files(env_path, example_path)
-    if args.json:
+    fmt = _resolve_output_format(args)
+    if fmt == "json":
         print(json.dumps(diff.to_dict(), indent=2))
+    elif fmt in ("github", "sarif"):
+        findings = [
+            Finding(
+                code="MISSING_REQUIRED_KEY",
+                severity="error",
+                message=(
+                    f"Key '{key}' is defined in {example_path.name} "
+                    f"but missing from {env_path.name}."
+                ),
+                key=key,
+            )
+            for key in diff.missing_in_env
+        ]
+        findings.extend(
+            Finding(
+                code="UNDOCUMENTED_KEY",
+                severity="warning",
+                message=(
+                    f"Key '{key}' exists in {env_path.name} but is not documented "
+                    f"in {example_path.name}."
+                ),
+                key=key,
+            )
+            for key in diff.extra_in_env
+        )
+        findings.extend(
+            Finding(
+                code="EMPTY_VALUE",
+                severity="warning",
+                message=f"Key '{key}' has an empty value.",
+                key=key,
+            )
+            for key in diff.empty_in_env
+        )
+        if fmt == "github":
+            annotations = _format_github_annotations(findings, str(env_path))
+            if annotations:
+                print(annotations)
+        else:
+            print(_format_sarif([(str(env_path), findings)]))
     else:
         print(f"Missing in {env_path.name}: {', '.join(diff.missing_in_env) or 'none'}")
         print(f"Extra in {env_path.name}: {', '.join(diff.extra_in_env) or 'none'}")
@@ -344,6 +385,12 @@ def build_parser() -> argparse.ArgumentParser:
     diff_p.add_argument("--example", default=".env.example", help="Path to .env.example (default: .env.example)")
     diff_p.add_argument("--strict", action="store_true", help="Exit 1 on extra or empty keys too")
     diff_p.add_argument("--json", action="store_true", help="Output JSON report")
+    diff_p.add_argument(
+        "--format",
+        choices=("text", "json", "github", "sarif"),
+        default="text",
+        help="Output format (default: text)",
+    )
     diff_p.set_defaults(func=_cmd_diff)
 
     drift_p = subparsers.add_parser(

@@ -63,6 +63,87 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(rc_normal, 0)
             self.assertEqual(rc_strict, 1)
 
+    def test_diff_github_and_sarif_formats(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            example_file = Path(tmp) / ".env.example"
+            fake_value = "disposable-secret-value-123456789"
+            env_file.write_text(f"EXTRA={fake_value}\nEMPTY=\n", encoding="utf-8")
+            example_file.write_text("MISSING=placeholder\nEMPTY=placeholder\n", encoding="utf-8")
+            args = ["diff", "--env", str(env_file), "--example", str(example_file)]
+            for fmt in ("github", "sarif"):
+                with self.subTest(fmt=fmt):
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = main(args + ["--format", fmt])
+                    self.assertEqual(rc, 1)
+                    out = buf.getvalue()
+                    self.assertNotIn(fake_value, out)
+                    self.assertNotIn("placeholder", out)
+                    if fmt == "github":
+                        self.assertEqual(len(out.splitlines()), 3)
+                        self.assertIn("::error file=", out)
+                        self.assertEqual(out.count("::warning file="), 2)
+                        for code in ("MISSING_REQUIRED_KEY", "UNDOCUMENTED_KEY", "EMPTY_VALUE"):
+                            self.assertIn(f"[{code}]", out)
+                    else:
+                        payload = json.loads(out)
+                        self.assertEqual(payload["version"], "2.1.0")
+                        results = payload["runs"][0]["results"]
+                        self.assertEqual(
+                            {item["ruleId"]: item["level"] for item in results},
+                            {
+                                "MISSING_REQUIRED_KEY": "error",
+                                "UNDOCUMENTED_KEY": "warning",
+                                "EMPTY_VALUE": "warning",
+                            },
+                        )
+                        for item in results:
+                            location = item["locations"][0]["physicalLocation"]
+                            self.assertEqual(location["artifactLocation"]["uri"],
+                                             Path(os.path.relpath(env_file)).as_posix())
+                            self.assertNotIn("region", location)
+
+    def test_diff_format_preserves_exit_codes_and_json_alias(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            example_file = Path(tmp) / ".env.example"
+            example_file.write_text("A=placeholder\n", encoding="utf-8")
+            env_file.write_text("A=\nEXTRA=value\n", encoding="utf-8")
+            args = ["diff", "--env", str(env_file), "--example", str(example_file)]
+            for fmt in ("github", "sarif"):
+                for strict, expected in (([], 0), (["--strict"], 1)):
+                    with self.subTest(fmt=fmt, strict=strict):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(main(args + ["--format", fmt] + strict), expected)
+            expected_text = "Missing in .env: none\nExtra in .env: EXTRA\nEmpty in .env: A\n"
+            for flags in ([], ["--format", "text"]):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertEqual(main(args + flags), 0)
+                self.assertEqual(buf.getvalue(), expected_text)
+            expected = {"missing_in_env": [], "extra_in_env": ["EXTRA"], "empty_in_env": ["A"]}
+            for flags in (["--json"], ["--format", "json"], ["--format", "sarif", "--json"]):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertEqual(main(args + flags), 0)
+                self.assertEqual(json.loads(buf.getvalue()), expected)
+            env_file.write_text("A=value\n", encoding="utf-8")
+            for fmt in ("github", "sarif"):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertEqual(main(args + ["--format", fmt, "--strict"]), 0)
+                if fmt == "github":
+                    self.assertEqual(buf.getvalue(), "")
+                else:
+                    self.assertEqual(json.loads(buf.getvalue())["runs"][0]["results"], [])
+            env_file.unlink()
+            for fmt in ("github", "sarif"):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(main(args + ["--format", fmt]), 2)
+                self.assertIn("Error: file not found:", err.getvalue())
+
     def test_scan_secrets_clean_example_returns_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ex = Path(tmp) / ".env.example"
