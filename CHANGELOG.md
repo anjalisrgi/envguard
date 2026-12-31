@@ -4,8 +4,19 @@ All notable changes to `envguard` are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Changed
+- **Modular schema architecture**: split `schema.py` into `_schema_models.py`, `_schema_parser.py`, `_schema_validator.py`, and `_schema_compat.py` with `schema.py` preserved as the full public facade.
+- **Configuration compatibility engine (`diff_env_schemas`)**: distinguishes required variable removal (`breaking` even with `allow_extra: true`), required variable additions with vs without `default`, `potentially_breaking` enum restrictions/removals (`--strict` on `schema-diff`), and variable renames with vs without migration `aliases` (`SCHEMA_VAR_RENAMED_WITHOUT_ALIAS` / `SCHEMA_VAR_ALIASED`).
+
 ### Added
-- Secret detection rules for Hugging Face, npm, and Azure Storage account keys/SAS tokens, with placeholder exemptions and redacted output.
+- Dedicated synthetic credential redaction suite verifying zero secret leakage across every supported CLI output channel (`tests/test_redaction_channels.py`).
+- Compatibility matrix and module-boundary regression tests (`tests/test_schema_compat_matrix.py`).
+- Secret detection rules for Hugging Face, npm, and Azure Storage account keys/SAS tokens, with placeholder exemptions and redacted output (carried forward from `main` since `v0.3.0`).
+- Community contributions:
+  - Cross-drive Windows SARIF `file:` URI fallback (#8, @ywxy12138).
+  - `--format text|json|github|sarif` support on `envguard diff` (#9, @9jaDevo).
 
 ## [0.3.0] - 2026-12-29
 

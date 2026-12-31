@@ -277,6 +277,8 @@ def _cmd_schema_diff(args: argparse.Namespace) -> int:
     else:
         for ch in report.changes:
             print(f"[{ch.classification.upper()}] {ch.code}: {ch.message}")
+    if getattr(args, "strict", False) and report.potentially_breaking_count > 0:
+        return 1
     return 0 if report.is_compatible else 1
 
 
@@ -416,6 +418,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sdiff_p.add_argument("--old", required=True, help="Baseline YAML/JSON schema file")
     sdiff_p.add_argument("--new", required=True, help="Candidate YAML/JSON schema file")
+    sdiff_p.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 1 on potentially breaking changes too",
+    )
     sdiff_p.add_argument("--json", action="store_true", help="Output JSON report")
     sdiff_p.set_defaults(func=_cmd_schema_diff)
 
