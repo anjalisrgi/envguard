@@ -90,6 +90,8 @@ envguard check --env .env --example .env.example --format sarif > audit.sarif
 
 Upload `audit.sarif` with `github/codeql-action/upload-sarif` and grant the job `security-events: write` permission. SARIF messages use full `[REDACTED]` masking so secret fragments are not sent to the code-scanning service.
 
+Artifact locations normally use paths relative to the current directory. On Windows, files on another drive or UNC share use an absolute `file:` URI when a relative path cannot be formed.
+
 ### Generate a redacted `.env.example` from `.env`
 ```bash
 envguard generate-example --env .env --out .env.example

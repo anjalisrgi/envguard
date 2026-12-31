@@ -40,7 +40,12 @@ def _format_sarif(findings_by_file: list[tuple[str, list[Finding]]]) -> str:
     level_by_severity = {"error": "error", "warning": "warning", "info": "note"}
 
     for file_path, findings in findings_by_file:
-        artifact_uri = Path(os.path.relpath(file_path, Path.cwd())).as_posix()
+        try:
+            artifact_uri = Path(os.path.relpath(file_path, Path.cwd())).as_posix()
+        except ValueError:
+            # Windows cannot form a relative path across drives or UNC shares.
+            # A file URI preserves the location and escapes spaces and fragments.
+            artifact_uri = Path(file_path).absolute().as_uri()
         for item in findings:
             rules.setdefault(
                 item.code,
