@@ -86,6 +86,40 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(finding.code, code)
                 self.assertNotIn(token, finding.message)
 
+    def test_detects_gitlab_sendgrid_and_twilio(self) -> None:
+        tokens = [
+            (_synth("gl", "pat-", "AbCdEf0123456789_-XY"), "SECRET_GITLAB_TOKEN"),
+            (_synth("SG", ".", "Ab01_-" * 3, "XyZ9", ".", "pQr123_-" * 5, "AbZ"), "SECRET_SENDGRID_KEY"),
+            (_synth("AC", "0123456789abcdef" * 2), "SECRET_TWILIO_ACCOUNT_SID"),
+            (_synth("AC", "0123456789ABCDEF" * 2), "SECRET_TWILIO_ACCOUNT_SID"),
+        ]
+        for token, code in tokens:
+            with self.subTest(code=code):
+                finding = scan_entry_for_secret(EnvEntry("VALUE", token, 1))
+                self.assertIsNotNone(finding)
+                self.assertEqual(finding.code, code)
+                self.assertEqual(finding.severity, "error")
+                self.assertIn("[REDACTED]", finding.message)
+                self.assertNotIn(token, finding.message)
+
+    def test_new_provider_placeholders_and_invalid_lengths(self) -> None:
+        safe = [
+            _synth("gl", "pat-your_token_here"),
+            _synth("gl", "pat-your_token_here", "12345"),
+            _synth("SG", ".placeholder_key"),
+            _synth("SG", ".", "placeholder_key1234567", ".", "pQr123_-" * 5, "AbZ"),
+            _synth("AC", "your_account_sid_placeholder"),
+            _synth("gl", "pat-", "Ab01" * 4),
+            _synth("gl", "pat-", "Ab01" * 6),
+            _synth("SG", ".", "Ab01_-" * 3, "XyZ", ".", "pQr123_-" * 5, "AbZ"),
+            _synth("SG", ".", "Ab01_-" * 3, "XyZ9", ".", "pQr123_-" * 5, "AbZ!"),
+            _synth("AC", "0123456789abcdef" * 2, "0"),
+            _synth("AC", "0123456789abcdeg" * 2),
+            _synth("SM", "0123456789abcdef" * 2),
+        ]
+        for value in safe:
+            self.assertIsNone(scan_entry_for_secret(EnvEntry("VALUE", value, 1)))
+
     def test_false_positive_safe_defaults_are_not_flagged(self) -> None:
         safe_entries = [
             EnvEntry("DATABASE_HOST", "postgres.internal.example", 1),
