@@ -287,6 +287,30 @@ class TestCLI(unittest.TestCase):
                 self.assertNotIn(token, out_github.getvalue())
                 self.assertNotIn(token, err_github.getvalue())
 
+    def test_gitlab_sendgrid_twilio_redaction_in_machine_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            tokens = {
+                "GITLAB_TOKEN": "".join(["gl", "pat-", "AbCdEf0123456789_-XY"]),
+                "SENDGRID_KEY": "".join(["SG", ".", "Ab01_-" * 3, "XyZ9", ".", "pQr123_-" * 5, "AbZ"]),
+                "TWILIO_ACCOUNT_SID": "".join(["AC", "0123456789abcdef" * 2]),
+            }
+            env_file.write_text(
+                "".join(f"{key}={value}\n" for key, value in tokens.items()), encoding="utf-8"
+            )
+            for fmt in ("json", "sarif", "github"):
+                with self.subTest(fmt=fmt):
+                    out, err = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                        rc = main(["scan-secrets", str(env_file), "--format", fmt])
+                    self.assertEqual(rc, 1)
+                    result = out.getvalue()
+                    for key, token in tokens.items():
+                        self.assertIn("SECRET_" + key, result)
+                        self.assertNotIn(token, result)
+                        self.assertNotIn(token, err.getvalue())
+                    self.assertEqual(result.count("[REDACTED]"), 3)
+
     def test_repo_hooks_and_action_manifests_exist(self) -> None:
         root = Path(__file__).resolve().parents[1]
         hooks = (root / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")

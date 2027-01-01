@@ -17,6 +17,11 @@ _SECRET_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("GOOGLE_API_KEY", "Google API key", re.compile(r"^AIza[0-9A-Za-z_-]{30,}$")),
     ("STRIPE_SECRET_KEY", "Stripe secret key", re.compile(r"^(?:sk|rk)_live_[0-9A-Za-z]{16,}$")),
     ("SLACK_TOKEN", "Slack token", re.compile(r"^xox[baprs]-[0-9A-Za-z-]{16,}$")),
+    # Match documented GitLab and SendGrid token lengths; Twilio account
+    # identifiers are treated as potentially sensitive configuration.
+    ("GITLAB_TOKEN", "GitLab access token", re.compile(r"^glpat-[A-Za-z0-9_-]{20}$")),
+    ("SENDGRID_KEY", "SendGrid API key", re.compile(r"^SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$")),
+    ("TWILIO_ACCOUNT_SID", "Twilio Account SID", re.compile(r"^AC[0-9a-fA-F]{32}$")),
     ("HUGGINGFACE_TOKEN", "Hugging Face token", re.compile(r"^hf_[A-Za-z0-9]{20,}$")),
     ("NPM_TOKEN", "npm access token", re.compile(r"^npm_[A-Za-z0-9]{20,}$")),
     ("AZURE_STORAGE_KEY", "Azure Storage account key", re.compile(r"^(?:AccountKey=)?[A-Za-z0-9+/]{86}==$")),
