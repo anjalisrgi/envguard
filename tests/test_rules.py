@@ -120,6 +120,47 @@ class TestRules(unittest.TestCase):
         for value in safe:
             self.assertIsNone(scan_entry_for_secret(EnvEntry("VALUE", value, 1)))
 
+    def test_detects_slack_webhook_and_mailgun_api_key(self) -> None:
+        slack_webhook = _synth(
+            "https://hooks.slack.com/services/",
+            "T01234567",
+            "/",
+            "B89ABCDEF",
+            "/",
+            "AbCdEfGhIjKlMnOpQrStUvWx",
+        )
+        mailgun_key = _synth("key-", "0123456789abcdef" * 2)
+
+        cases = [
+            ("SLACK_WEBHOOK_URL", slack_webhook, "SECRET_SLACK_WEBHOOK_URL"),
+            ("MAILGUN_API_KEY", mailgun_key, "SECRET_MAILGUN_API_KEY"),
+        ]
+        for key, token, code in cases:
+            with self.subTest(key=key):
+                finding = scan_entry_for_secret(EnvEntry(key, token, 1))
+                self.assertIsNotNone(finding)
+                self.assertEqual(finding.code, code)
+                self.assertEqual(finding.severity, "error")
+                self.assertIn("[REDACTED]", finding.message)
+                self.assertNotIn(token, finding.message)
+
+    def test_slack_webhook_and_mailgun_placeholders_and_invalid_lengths(self) -> None:
+        safe = [
+            _synth("https://hooks.slack.com/services/", "T00000000/B00000000/your_webhook_placeholder"),
+            _synth("https://hooks.slack.com/services/", "T1234567/B89ABCDEF/AbCdEfGhIjKlMnOpQrStUvWx"),
+            _synth("https://hooks.slack.com/services/", "T01234567/B1234567/AbCdEfGhIjKlMnOpQrStUvWx"),
+            _synth("https://hooks.slack.com/services/", "T01234567/B89ABCDEF/short"),
+            _synth("https://hooks.example.com/services/", "T01234567/B89ABCDEF/AbCdEfGhIjKlMnOpQrStUvWx"),
+            _synth("key-", "your_mailgun_placeholder_value_00"),
+            _synth("key-", "0123456789abcdef", "0123456789abcde"),
+            _synth("key-", "0123456789abcdef" * 2, "0"),
+            _synth("key-", "0123456789ABCDEF" * 2),
+            _synth("key-", "0123456789abcdeg" * 2),
+        ]
+        for value in safe:
+            with self.subTest(value=value):
+                self.assertIsNone(scan_entry_for_secret(EnvEntry("VALUE", value, 1)))
+
     def test_false_positive_safe_defaults_are_not_flagged(self) -> None:
         safe_entries = [
             EnvEntry("DATABASE_HOST", "postgres.internal.example", 1),

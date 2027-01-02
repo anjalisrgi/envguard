@@ -17,6 +17,12 @@ _SECRET_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("GOOGLE_API_KEY", "Google API key", re.compile(r"^AIza[0-9A-Za-z_-]{30,}$")),
     ("STRIPE_SECRET_KEY", "Stripe secret key", re.compile(r"^(?:sk|rk)_live_[0-9A-Za-z]{16,}$")),
     ("SLACK_TOKEN", "Slack token", re.compile(r"^xox[baprs]-[0-9A-Za-z-]{16,}$")),
+    (
+        "SLACK_WEBHOOK_URL",
+        "Slack incoming webhook URL",
+        re.compile(r"^https://hooks\.slack\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,}$"),
+    ),
+    ("MAILGUN_API_KEY", "Mailgun API key", re.compile(r"^key-[0-9a-f]{32}$")),
     # Match documented GitLab and SendGrid token lengths; Twilio account
     # identifiers are treated as potentially sensitive configuration.
     ("GITLAB_TOKEN", "GitLab access token", re.compile(r"^glpat-[A-Za-z0-9_-]{20}$")),
