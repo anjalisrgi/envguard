@@ -311,6 +311,34 @@ class TestCLI(unittest.TestCase):
                         self.assertNotIn(token, err.getvalue())
                     self.assertEqual(result.count("[REDACTED]"), 3)
 
+    def test_slack_webhook_and_mailgun_redaction_in_all_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            tokens = {
+                "SLACK_WEBHOOK_URL": "".join([
+                    "https://hooks.slack.com/services/",
+                    "T01234567/",
+                    "B89ABCDEF/",
+                    "AbCdEfGhIjKlMnOpQrStUvWx",
+                ]),
+                "MAILGUN_API_KEY": "".join(["key-", "0123456789abcdef" * 2]),
+            }
+            env_file.write_text(
+                "".join(f"{key}={value}\n" for key, value in tokens.items()), encoding="utf-8"
+            )
+            for fmt in ("text", "json", "sarif", "github"):
+                with self.subTest(fmt=fmt):
+                    out, err = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                        rc = main(["scan-secrets", str(env_file), "--format", fmt])
+                    self.assertEqual(rc, 1)
+                    result = out.getvalue()
+                    for key, token in tokens.items():
+                        self.assertIn("SECRET_" + key, result)
+                        self.assertNotIn(token, result)
+                        self.assertNotIn(token, err.getvalue())
+                    self.assertEqual(result.count("[REDACTED]"), 2)
+
     def test_repo_hooks_and_action_manifests_exist(self) -> None:
         root = Path(__file__).resolve().parents[1]
         hooks = (root / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
