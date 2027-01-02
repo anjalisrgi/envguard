@@ -78,8 +78,8 @@ class TestRedactionAcrossEveryChannel(unittest.TestCase):
             )
             all_sensitive = {**secrets, "NUMERIC_SECRET": "FakeNumericSecretValue999999"}
 
-            # 1. check across text/json/github/sarif (even with --mask-mode partial for sarif).
-            for fmt in ("text", "json", "github", "sarif"):
+            # 1. check across text/json/github/sarif/markdown (even with --mask-mode partial for sarif/markdown).
+            for fmt in ("text", "json", "github", "sarif", "markdown"):
                 out, err = io.StringIO(), io.StringIO()
                 cmd = [
                     "check",
@@ -92,7 +92,7 @@ class TestRedactionAcrossEveryChannel(unittest.TestCase):
                     "--format",
                     fmt,
                 ]
-                if fmt == "sarif":
+                if fmt in ("sarif", "markdown"):
                     cmd.extend(["--mask-mode", "partial"])
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     rc = main(cmd)
@@ -101,11 +101,11 @@ class TestRedactionAcrossEveryChannel(unittest.TestCase):
                 if fmt == "sarif":
                     json.loads(out.getvalue())
 
-            # 2. scan-secrets across text/json/github/sarif.
-            for fmt in ("text", "json", "github", "sarif"):
+            # 2. scan-secrets across text/json/github/sarif/markdown.
+            for fmt in ("text", "json", "github", "sarif", "markdown"):
                 out, err = io.StringIO(), io.StringIO()
                 cmd = ["scan-secrets", str(env_file), "--format", fmt]
-                if fmt == "sarif":
+                if fmt in ("sarif", "markdown"):
                     cmd.extend(["--mask-mode", "partial"])
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     rc = main(cmd)
@@ -114,8 +114,8 @@ class TestRedactionAcrossEveryChannel(unittest.TestCase):
                     out.getvalue() + err.getvalue(), f"scan-secrets/{fmt}", all_sensitive
                 )
 
-            # 3. diff across text/json/github/sarif.
-            for fmt in ("text", "json", "github", "sarif"):
+            # 3. diff across text/json/github/sarif/markdown.
+            for fmt in ("text", "json", "github", "sarif", "markdown"):
                 out, err = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     rc = main(
@@ -132,8 +132,8 @@ class TestRedactionAcrossEveryChannel(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self._assert_no_secret_leak(out.getvalue() + err.getvalue(), f"diff/{fmt}", all_sensitive)
 
-            # 4. drift across text/json/github/sarif.
-            for fmt in ("text", "json", "github", "sarif"):
+            # 4. drift across text/json/github/sarif/markdown.
+            for fmt in ("text", "json", "github", "sarif", "markdown"):
                 out, err = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     rc = main(
