@@ -156,12 +156,13 @@ flowchart LR
 | `PASSWORD='abc#123'` | `"abc#123"` | Single-quoted strings preserve `#`, spaces, and escapes literally (including multiline blocks) |
 | UTF-8 BOM & CRLF (`\ufeff...\r\n`) | Stripped cleanly | Leading BOM and `\r\n` line endings are normalized across platforms |
 | Duplicate `KEY` definitions | Last value wins | Emits `DUPLICATE_KEY` warning referencing the prior line number |
+| `CFG="ok" extra` | `"ok"` | Emits `TRAILING_CHARACTERS` warning without echoing trailing text; redacted in `generate-example` |
 
 ## Design Decisions & Limitations
 
 - **Zero runtime dependencies:** Uses Python 3.10+ standard library only so CI and pre-commit hooks run with fast cold start and zero supply-chain bloat.
 - **Pattern + placeholder filtering:** Built-in detectors cover common provider prefixes while ignoring explicit placeholders (`changeme`, `your_api_key_here`, `<YOUR_KEY>`); project-specific internal token formats that don't match known prefixes or `*KEY`/`*SECRET`/`*TOKEN` heuristics are out of scope unless flagged via schema parity.
-- **Full secret redaction by default:** `mask_secret()` returns `[REDACTED]` by default across terminal output, JSON reports, GitHub Actions annotations, generated `.env.example` templates, and error/exception messages so short/medium secret fragments are never leaked unless `--mask-mode partial` is explicitly opted into.
+- **Full secret redaction by default:** `mask_secret()` returns `[REDACTED]` by default across terminal output, JSON reports, GitHub Actions annotations, generated `.env.example` templates, and error/exception messages so short/medium secret fragments are never leaked unless `--mask-mode partial` is explicitly opted into. `generate_example()` also redacts entries with `UNCLOSED_QUOTE`, `TRAILING_CHARACTERS`, or embedded unanchored secret tokens, and `INVALID_KEY` redacts secret-like invalid names (`key=None`).
 
 ## Performance & Test Coverage
 

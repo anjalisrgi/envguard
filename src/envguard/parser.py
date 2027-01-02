@@ -7,6 +7,11 @@ from pathlib import Path
 import re
 
 _KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SECRET_KEY_LIKE_RE = re.compile(
+    r"(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}"
+    r"|AKIA[0-9A-Z]{8,}|AIza[0-9A-Za-z_-]{10,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}"
+    r"|hf_[A-Za-z0-9]{10,}|npm_[A-Za-z0-9]{10,}|SG\.[A-Za-z0-9_-]{8,})"
+)
 _EXPORT_PREFIX = "export "
 
 
@@ -98,6 +103,20 @@ def _parse_value(raw_value: str, line_no: int, key: str) -> tuple[str, bool, lis
         inner = stripped[1:closing_idx]
         if quote_char == '"':
             inner = _unescape_double_quoted(inner)
+        trailing = stripped[closing_idx + 1 :].lstrip()
+        if trailing and not trailing.startswith("#"):
+            findings.append(
+                Finding(
+                    code="TRAILING_CHARACTERS",
+                    severity="warning",
+                    message=(
+                        f"Unexpected trailing text after closing {quote_char} quote "
+                        f"for key '{key}'."
+                    ),
+                    line=line_no,
+                    key=key,
+                )
+            )
         return inner, True, findings
 
     cleaned, had_comment = _strip_unquoted_comment(stripped)
@@ -171,13 +190,14 @@ def parse_env_text(text: str) -> ParseResult:
         raw_key, raw_value = candidate.split("=", 1)
         key = raw_key.strip()
         if not _KEY_PATTERN.match(key):
+            safe_key = "[REDACTED]" if (_SECRET_KEY_LIKE_RE.search(key) or ("://" in key and "@" in key)) else key
             result.findings.append(
                 Finding(
                     code="INVALID_KEY",
                     severity="error",
-                    message=f"Invalid environment variable name '{key}'.",
+                    message=f"Invalid environment variable name '{safe_key}'.",
                     line=line_no,
-                    key=key or None,
+                    key=None if safe_key == "[REDACTED]" else (key or None),
                 )
             )
             continue

@@ -4,6 +4,12 @@ All notable changes to `envguard` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Template secret redaction (`rules.py`)**: redact entries containing `UNCLOSED_QUOTE`, `TRAILING_CHARACTERS`, or embedded unanchored known secret tokens inside `generate_example()` so malformed or multiline values cannot leak secrets into `.env.example`.
+- **Quoted trailing-text warning & invalid-key redaction (`parser.py`)**: emit `TRAILING_CHARACTERS` warning when unexpected non-comment text follows a closing quote without echoing the trailing text, and redact secret-like invalid variable names (`_SECRET_KEY_LIKE_RE` / credentialed URIs) as `'[REDACTED]'` with `key=None` in `INVALID_KEY`.
+- **CI**: add explicit `permissions: contents: read` and `windows-latest` matrix coverage alongside `ubuntu-latest` in `.github/workflows/ci.yml` (`fail-fast: false`, Python `3.10`–`3.13`).
+- **Packaging**: migrate `pyproject.toml` to PEP 639 (`setuptools>=77.0.0`, `license = "MIT"`, `license-files = ["LICENSE"]`, remove deprecated license classifier).
+
 ## [0.4.0] - 2026-12-31
 
 ### Changed
