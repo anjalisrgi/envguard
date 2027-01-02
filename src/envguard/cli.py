@@ -90,6 +90,30 @@ def _escape_github_data(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def _escape_markdown_cell(text: str) -> str:
+    """Escape pipe characters and newlines for safe Markdown table cells."""
+    return text.replace("|", r"\|").replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
+
+
+def _format_markdown(findings_by_file: list[tuple[str, list[Finding]]]) -> str:
+    """Format findings as a redacted Markdown table suitable for PR comments."""
+    rows: list[str] = []
+    for file_path, findings in findings_by_file:
+        escaped_file = _escape_markdown_cell(file_path)
+        for item in findings:
+            loc = str(item.line) if item.line > 0 else "global"
+            code = _escape_markdown_cell(item.code)
+            msg = _escape_markdown_cell(item.message)
+            rows.append(f"| `{escaped_file}` | `{item.severity.upper()}` | {loc} | `{code}` | {msg} |")
+    if not rows:
+        return "No issues found."
+    header = [
+        "| File | Severity | Line | Code | Message |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    return "\n".join(header + rows)
+
+
 def _format_github_annotations(findings: list[Finding], file_path: str) -> str:
     """Format findings as GitHub Actions workflow command annotations."""
     lines = []
@@ -136,9 +160,9 @@ def _cmd_check(args: argparse.Namespace) -> int:
         example_path=Path(args.example) if args.example else None,
         gitignore_path=Path(args.gitignore) if args.gitignore else None,
         schema=schema,
-        # SARIF is commonly uploaded to shared CI logs and must never contain
-        # partial secret fragments, even when the caller opts into partial CLI masking.
-        mask_mode="redact" if fmt == "sarif" else getattr(args, "mask_mode", "redact"),
+        # SARIF and Markdown are commonly posted to shared CI logs or PR comments
+        # and must never contain partial secret fragments, even when partial masking is requested.
+        mask_mode="redact" if fmt in ("sarif", "markdown") else getattr(args, "mask_mode", "redact"),
     )
     if fmt == "json":
         print(json.dumps(report.to_dict(), indent=2))
@@ -148,6 +172,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
             print(annotations)
     elif fmt == "sarif":
         print(_format_sarif([(str(args.env), report.findings)]))
+    elif fmt == "markdown":
+        print(_format_markdown([(str(args.env), report.findings)]))
     else:
         print(_format_findings(report.findings))
     return _exit_code_for_report(report, args.strict)
@@ -166,7 +192,7 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     fmt = _resolve_output_format(args)
     if fmt == "json":
         print(json.dumps(diff.to_dict(), indent=2))
-    elif fmt in ("github", "sarif"):
+    elif fmt in ("github", "sarif", "markdown"):
         findings = [
             Finding(
                 code="MISSING_REQUIRED_KEY",
@@ -204,6 +230,8 @@ def _cmd_diff(args: argparse.Namespace) -> int:
             annotations = _format_github_annotations(findings, str(env_path))
             if annotations:
                 print(annotations)
+        elif fmt == "markdown":
+            print(_format_markdown([(str(env_path), findings)]))
         else:
             print(_format_sarif([(str(env_path), findings)]))
     else:
@@ -247,6 +275,8 @@ def _cmd_drift(args: argparse.Namespace) -> int:
             print(annotations)
     elif fmt == "sarif":
         print(_format_sarif([(str(target_path), drift.findings)]))
+    elif fmt == "markdown":
+        print(_format_markdown([(str(target_path), drift.findings)]))
     else:
         print(_format_findings(drift.findings))
     if args.strict:
@@ -291,7 +321,7 @@ def _cmd_scan_secrets(args: argparse.Namespace) -> int:
         return 2
 
     fmt = _resolve_output_format(args)
-    mask_mode = "redact" if fmt == "sarif" else getattr(args, "mask_mode", "redact")
+    mask_mode = "redact" if fmt in ("sarif", "markdown") else getattr(args, "mask_mode", "redact")
     per_file: list[tuple[Path, list[Finding]]] = [
         (t, scan_for_secrets(t, mask_mode=mask_mode)) for t in targets
     ]
@@ -313,6 +343,8 @@ def _cmd_scan_secrets(args: argparse.Namespace) -> int:
             print("\n".join(chunks))
     elif fmt == "sarif":
         print(_format_sarif([(str(t), flist) for t, flist in per_file]))
+    elif fmt == "markdown":
+        print(_format_markdown([(str(t), flist) for t, flist in per_file]))
     else:
         if len(targets) == 1:
             print(_format_findings(all_findings))
@@ -376,7 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
     check_p.add_argument("--json", action="store_true", help="Output JSON report")
     check_p.add_argument(
         "--format",
-        choices=("text", "json", "github", "sarif"),
+        choices=("text", "json", "github", "sarif", "markdown"),
         default="text",
         help="Output format (default: text)",
     )
@@ -389,7 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     diff_p.add_argument("--json", action="store_true", help="Output JSON report")
     diff_p.add_argument(
         "--format",
-        choices=("text", "json", "github", "sarif"),
+        choices=("text", "json", "github", "sarif", "markdown"),
         default="text",
         help="Output format (default: text)",
     )
@@ -406,7 +438,7 @@ def build_parser() -> argparse.ArgumentParser:
     drift_p.add_argument("--json", action="store_true", help="Output JSON report")
     drift_p.add_argument(
         "--format",
-        choices=("text", "json", "github", "sarif"),
+        choices=("text", "json", "github", "sarif", "markdown"),
         default="text",
         help="Output format (default: text)",
     )
@@ -438,7 +470,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan_p.add_argument("--json", action="store_true", help="Output JSON report")
     scan_p.add_argument(
         "--format",
-        choices=("text", "json", "github", "sarif"),
+        choices=("text", "json", "github", "sarif", "markdown"),
         default="text",
         help="Output format (default: text)",
     )

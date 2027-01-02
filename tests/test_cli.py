@@ -591,6 +591,57 @@ class TestCLI(unittest.TestCase):
             self.assertFalse(sd_payload["compatible"])
             self.assertEqual(sd_payload["breaking"], 1)
 
+    def test_markdown_format_escaping_and_redaction(self) -> None:
+        from envguard.cli import _format_markdown
+        from envguard.parser import Finding
+
+        # Verify pipe and newline escaping in Markdown table cells.
+        rendered = _format_markdown(
+            [
+                (
+                    "dir/a|b.env",
+                    [
+                        Finding(
+                            code="TEST_CODE",
+                            severity="warning",
+                            message="line 1\nline 2 | pipe",
+                            line=3,
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertIn("| File | Severity | Line | Code | Message |", rendered)
+        self.assertIn(r"dir/a\|b.env", rendered)
+        self.assertIn(r"line 1<br>line 2 \| pipe", rendered)
+
+        # Clean input renders "No issues found."
+        self.assertEqual(_format_markdown([(".env", [])]), "No issues found.")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env_file = root / ".env"
+            example_file = root / ".env.example"
+            secret = "".join(["gh", "p_", "MarkdownLeakCheckSecret123456"])
+            env_file.write_text(f"GH_TOKEN={secret}\n", encoding="utf-8")
+            example_file.write_text("DATABASE_URL=placeholder\n", encoding="utf-8")
+
+            for argv in (
+                ["check", "--env", str(env_file), "--example", str(example_file), "--format", "markdown", "--mask-mode", "partial"],
+                ["diff", "--env", str(env_file), "--example", str(example_file), "--format", "markdown"],
+                ["drift", "--source", str(example_file), "--target", str(env_file), "--format", "markdown"],
+                ["scan-secrets", str(env_file), "--format", "markdown", "--mask-mode", "partial"],
+            ):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = main(argv)
+                self.assertEqual(rc, 1)
+                combined = out.getvalue() + err.getvalue()
+                self.assertIn("| File | Severity | Line | Code | Message |", combined)
+                self.assertNotIn(secret, combined)
+                self.assertNotIn(secret[:8], combined)
+                self.assertNotIn(secret[-8:], combined)
+
 
 if __name__ == "__main__":
     unittest.main()
